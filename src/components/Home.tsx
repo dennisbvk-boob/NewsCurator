@@ -1,16 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { Search, Headphones, Bookmark, Share2, Zap, Play, Clock } from 'lucide-react';
+import { Search, Headphones, Bookmark, Share2, Zap } from 'lucide-react';
 import { NEWS_ITEMS } from '../constants';
 import { cn } from '../lib/utils';
+import { NewsItem } from '../types';
+
+type Filter = 'AI' | 'World' | 'Cars';
 
 export default function Home() {
+  const [activeFilter, setActiveFilter] = useState<Filter>('AI');
+
   const getGreeting = () => {
     const hour = new Date().getHours();
     if (hour < 12) return "Good morning";
     if (hour < 18) return "Good afternoon";
     return "Good evening";
   };
+
+  const filteredItems = NEWS_ITEMS.filter(item => item.category === activeFilter);
 
   return (
     <div className="space-y-10 pb-32">
@@ -37,9 +44,20 @@ export default function Home() {
 
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-4">
           <div className="flex p-1 bg-surface-container-low rounded-xl w-fit border border-outline-variant/10">
-            <button className="px-6 py-2 rounded-lg text-sm font-medium transition-all bg-surface-container-high text-primary shadow-sm">AI Feed</button>
-            <button className="px-6 py-2 rounded-lg text-sm font-medium transition-all text-on-surface-variant hover:text-on-surface">World News</button>
-            <button className="px-6 py-2 rounded-lg text-sm font-medium transition-all text-on-surface-variant hover:text-on-surface">Car News</button>
+            {(['AI', 'World', 'Cars'] as Filter[]).map(f => (
+              <button
+                key={f}
+                onClick={() => setActiveFilter(f)}
+                className={cn(
+                  "px-6 py-2 rounded-lg text-sm font-medium transition-all",
+                  activeFilter === f
+                    ? "bg-surface-container-high text-primary shadow-sm"
+                    : "text-on-surface-variant hover:text-on-surface"
+                )}
+              >
+                {f === 'AI' ? 'AI Feed' : f === 'World' ? 'World News' : 'Car News'}
+              </button>
+            ))}
           </div>
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant w-4 h-4" />
@@ -65,13 +83,14 @@ export default function Home() {
 
       {/* Featured News */}
       <div className="grid grid-cols-1 gap-8">
-        {NEWS_ITEMS.map((item, index) => (
-          <motion.article 
+        {filteredItems.map((item, index) => (
+          <motion.article
             key={item.id}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.1 }}
-            className="group relative overflow-hidden rounded-xl bg-surface-container-low transition-all hover:bg-surface-container"
+            className="group relative overflow-hidden rounded-xl bg-surface-container-low transition-all hover:bg-surface-container cursor-pointer"
+            onClick={() => window.open(item.url, '_blank', 'noopener,noreferrer')}
           >
             <div className="aspect-[16/9] overflow-hidden relative">
               <img 

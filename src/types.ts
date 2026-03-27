@@ -5,8 +5,9 @@ export interface NewsItem {
   source: string;
   time: string;
   image: string;
-  category: string;
+  category: 'AI' | 'World' | 'Cars';
   readTime: string;
+  url: string;
   isPriority?: boolean;
   isAiSummarized?: boolean;
 }
