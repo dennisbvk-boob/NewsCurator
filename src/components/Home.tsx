@@ -1,14 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Search, Headphones, Bookmark, Share2, Zap } from 'lucide-react';
+import { Search, Headphones, Bookmark, Share2, Zap, X } from 'lucide-react';
 import { NEWS_ITEMS } from '../constants';
 import { cn } from '../lib/utils';
-import { NewsItem } from '../types';
 
 type Filter = 'AI' | 'World' | 'Cars';
 
+const PAGE_SIZE = 3;
+
 export default function Home() {
   const [activeFilter, setActiveFilter] = useState<Filter>('AI');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  // Reset pagination when filter or search changes
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [activeFilter, searchQuery]);
 
   const getGreeting = () => {
     const hour = new Date().getHours();
@@ -17,7 +25,19 @@ export default function Home() {
     return "Good evening";
   };
 
-  const filteredItems = NEWS_ITEMS.filter(item => item.category === activeFilter);
+  const q = searchQuery.trim().toLowerCase();
+
+  // When searching, ignore the category filter and search across all items
+  const matchedItems = q
+    ? NEWS_ITEMS.filter(item =>
+        item.title.toLowerCase().includes(q) ||
+        item.excerpt.toLowerCase().includes(q) ||
+        item.source.toLowerCase().includes(q)
+      )
+    : NEWS_ITEMS.filter(item => item.category === activeFilter);
+
+  const visibleItems = matchedItems.slice(0, visibleCount);
+  const hasMore = visibleCount < matchedItems.length;
 
   return (
     <div className="space-y-10 pb-32">
@@ -61,11 +81,21 @@ export default function Home() {
           </div>
           <div className="relative flex-1 max-w-sm">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant w-4 h-4" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               placeholder="Search insights..."
-              className="w-full bg-surface-container-lowest border border-outline-variant/10 rounded-xl py-3 pl-11 pr-4 text-sm focus:ring-1 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all placeholder:text-on-surface-variant/50"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="w-full bg-surface-container-lowest border border-outline-variant/10 rounded-xl py-3 pl-11 pr-10 text-sm focus:ring-1 focus:ring-primary/50 focus:border-primary/50 outline-none transition-all placeholder:text-on-surface-variant/50"
             />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -81,9 +111,18 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Search result label */}
+      {q && (
+        <p className="text-sm text-on-surface-variant -mt-4">
+          {matchedItems.length === 0
+            ? `No results for "${searchQuery}"`
+            : `${matchedItems.length} result${matchedItems.length !== 1 ? 's' : ''} for "${searchQuery}"`}
+        </p>
+      )}
+
       {/* Featured News */}
       <div className="grid grid-cols-1 gap-8">
-        {filteredItems.map((item, index) => (
+        {visibleItems.map((item, index) => (
           <motion.article
             key={item.id}
             initial={{ opacity: 0, y: 20 }}
@@ -93,8 +132,8 @@ export default function Home() {
             onClick={() => window.open(item.url, '_blank', 'noopener,noreferrer')}
           >
             <div className="aspect-[16/9] overflow-hidden relative">
-              <img 
-                src={item.image} 
+              <img
+                src={item.image}
                 alt={item.title}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
               />
@@ -129,6 +168,18 @@ export default function Home() {
           </motion.article>
         ))}
       </div>
+
+      {/* Load More */}
+      {hasMore && (
+        <div className="flex justify-center pt-4">
+          <button
+            onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+            className="px-8 py-3 rounded-xl bg-surface-container-low border border-outline-variant/20 text-sm font-medium text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all"
+          >
+            Load more · {matchedItems.length - visibleCount} remaining
+          </button>
+        </div>
+      )}
     </div>
   );
 }
