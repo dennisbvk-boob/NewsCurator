@@ -78,11 +78,11 @@ export default function App() {
             active={activeTab === 'home'} 
             onClick={() => setActiveTab('home')} 
           />
-          <NavButton 
-            icon={<Sparkles />} 
-            label="News" 
-            active={activeTab === 'news'} 
-            onClick={() => setActiveTab('home')} 
+          <NavButton
+            icon={<Sparkles />}
+            label="News"
+            active={activeTab === 'news'}
+            onClick={() => setActiveTab('news')}
           />
           <NavButton 
             icon={<Car />} 

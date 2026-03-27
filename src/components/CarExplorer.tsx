@@ -35,6 +35,11 @@ export default function CarExplorer({ car, onBack }: CarExplorerProps) {
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setIsLoading(false), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
     <motion.div 
       initial={{ opacity: 0 }}
@@ -78,11 +83,9 @@ export default function CarExplorer({ car, onBack }: CarExplorerProps) {
         <Canvas shadows gl={{ antialias: true }}>
           <PerspectiveCamera makeDefault position={[5, 3, 5]} fov={40} />
           <Suspense fallback={null}>
-            <Stage 
-              environment="city" 
-              intensity={0.6} 
-              contactShadow={false}
-              onAfterRender={() => setIsLoading(false)}
+            <Stage
+              environment="city"
+              intensity={0.6}
             >
               {!hasError ? (
                 <Model 
