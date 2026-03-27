@@ -1,0 +1,128 @@
+name: iOS Build
+
+# Triggers: every push to main OR manual trigger from GitHub Actions tab
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ── 2. Node + web build ────────────────────────────────────────────────
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web assets
+        run: npm run build
+
+      # ── 3. Capacitor iOS project ───────────────────────────────────────────
+      - name: Add & sync Capacitor iOS platform
+        run: |
+          npx cap add ios
+          npx cap sync ios
+
+      # ── 4. CocoaPods ──────────────────────────────────────────────────────
+      - name: Install CocoaPods dependencies
+        run: |
+          cd ios/App
+          pod install --repo-update
+
+      # ── 5. Import signing certificate & provisioning profile ───────────────
+      #
+      #  Required GitHub Secrets (Settings → Secrets → Actions):
+      #
+      #    IOS_CERTIFICATE_BASE64      – your .p12 file encoded as base64
+      #                                  (openssl base64 -in cert.p12 | tr -d '\n')
+      #    IOS_CERTIFICATE_PASSWORD    – password you set when exporting the .p12
+      #    IOS_PROVISIONING_PROFILE_B64 – your .mobileprovision file as base64
+      #    APPLE_TEAM_ID               – 10-character Team ID from developer.apple.com
+      #    KEYCHAIN_PASSWORD           – any random string (used only in CI)
+      #
+      - name: Install signing certificate
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+        run: |
+          # Create a temporary keychain
+          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
+          security set-keychain-settings -t 3600 -u build.keychain
+
+          # Decode & import the .p12 certificate
+          echo "$CERTIFICATE_BASE64" | base64 --decode -o certificate.p12
+          security import certificate.p12 \
+            -k build.keychain \
+            -P "$CERTIFICATE_PASSWORD" \
+            -T /usr/bin/codesign
+          security set-key-partition-list \
+            -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" build.keychain
+
+          # Install provisioning profile
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          echo "$PROVISIONING_PROFILE_B64" | base64 --decode \
+            -o ~/Library/MobileDevice/Provisioning\ Profiles/TheCurator.mobileprovision
+
+      # ── 6. Archive ─────────────────────────────────────────────────────────
+      - name: Archive app
+        run: |
+          xcodebuild archive \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/TheCurator.xcarchive" \
+            -allowProvisioningUpdates \
+            CODE_SIGN_STYLE=Manual \
+            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}"
+
+      # ── 7. Export IPA ──────────────────────────────────────────────────────
+      - name: Export IPA
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" << 'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+            "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>development</string>
+            <key>teamID</key>
+            <string>TEAM_ID_PLACEHOLDER</string>
+            <key>compileBitcode</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+
+          # Inject actual Team ID
+          sed -i '' \
+            "s/TEAM_ID_PLACEHOLDER/${{ secrets.APPLE_TEAM_ID }}/g" \
+            "$RUNNER_TEMP/ExportOptions.plist"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/TheCurator.xcarchive" \
+            -exportPath "$RUNNER_TEMP/ipa" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+      # ── 8. Upload artifact ─────────────────────────────────────────────────
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheCurator-iOS-${{ github.sha }}
+          path: ${{ runner.temp }}/ipa/*.ipa
+          retention-days: 30
